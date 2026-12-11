@@ -1,0 +1,91 @@
+name: yangyang-77-simulator-seats
+
+x-app: &app
+  image: yangyang-77-simulator-seats:local
+  build: ./backend
+  environment:
+    PROJECT: yangyang-77-simulator-seats
+    DATABASE_URL: 'postgresql+psycopg://desk:${DB_PASSWORD:-desk-local}@db/desk'
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:-yangyang-77-simulator-seats-local-development-secret}
+    SEED_DEMO: ${SEED_DEMO:-true}
+    OPENBLAS_NUM_THREADS: "1"
+    OMP_NUM_THREADS: "1"
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-77-simulator-seats}-gateway
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-18246}:8080"
+    volumes:
+      - ./gateway/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/health]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  backend:
+    <<: *app
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-77-simulator-seats}-backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-19246}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  worker:
+    <<: *app
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-77-simulator-seats}-worker
+    command: [python, -m, src.worker]
+    depends_on:
+      backend:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, src.worker, health]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  db:
+    image: postgres:16-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-77-simulator-seats}-db
+    environment:
+      POSTGRES_DB: desk
+      POSTGRES_USER: desk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-desk-local}
+    ports:
+      - "127.0.0.1:${DB_PORT:-17746}:5432"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "PGPASSWORD=$${POSTGRES_PASSWORD} psql -h 127.0.0.1 -U desk -d desk -Atqc 'SELECT 1'"]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-77-simulator-seats}-redis
+    volumes:
+      - broker:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+volumes:
+  database:
+  broker:
