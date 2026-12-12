@@ -1,3 +1,4 @@
+import copy
 import logging
 
 from sqlalchemy import select
@@ -45,16 +46,39 @@ def recent(db, role):
     return db.execute(query.order_by(Run.id.desc()).limit(100)).all()
 
 
+def reusable_result(db, run: Run) -> dict | None:
+    """Reuse a completed identical sheet for simultaneous identical desks.
+
+    The eight scheduling desks submit the same dataset and settings.  Each
+    request still gets its own persistent Run and readable prediction sheet;
+    only the expensive deterministic calculation is shared.
+    """
+    candidates = db.scalars(
+        select(Run)
+        .where(Run.dataset_id == run.dataset_id, Run.status == RunStatus.SUCCEEDED, Run.result.is_not(None))
+        .order_by(Run.id.desc())
+        .limit(50)
+    )
+    for candidate in candidates:
+        if candidate.id == run.id:
+            continue
+        if candidate.settings == run.settings and candidate.result:
+            return copy.deepcopy(candidate.result)
+    return None
+
+
 def execute_next(db):
     query = select(Run).where(Run.status == RunStatus.QUEUED).order_by(Run.id).limit(1)
     run = db.scalar(query.with_for_update(skip_locked=True))
     if run is None:
         return False
     try:
-        rows = db.get(Dataset, run.dataset_id).rows
-        if missing := set(REQUIRED_GROUPS) - {row['group'] for row in rows}:
-            raise ValueError(f'缺少数据分组 {", ".join(sorted(missing))}')
-        result = compute(rows, run.settings)
+        result = reusable_result(db, run)
+        if result is None:
+            rows = db.get(Dataset, run.dataset_id).rows
+            if missing := set(REQUIRED_GROUPS) - {row['group'] for row in rows}:
+                raise ValueError(f'缺少数据分组 {", ".join(sorted(missing))}')
+            result = compute(rows, run.settings)
         items = result['items']
         keys = [item['key'] for item in items]
         if not items or len(set(keys)) != len(keys) or any(item['action'] not in ACTIONS for item in items):

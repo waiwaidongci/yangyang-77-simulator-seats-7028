@@ -1,10 +1,12 @@
 from sqlalchemy import select
 
 from src.constants.enums import Decision
+from src.domain.dispatch import normalize_team_code, shortage_of
 from src.domain.spec import ACTIONS
 from src.models.releases import Release
 from src.models.reviews import Review
 from src.models.runs import Run
+from src.services import dispatch as dispatch_service
 from src.services.audit import record
 from src.services.errors import BusinessError
 
@@ -29,6 +31,33 @@ def publish(db, run_id, body, actor):
     db.add(release)
     db.flush()
     record(db, actor, 'release.published', release.id)
+
+    # A release addressed to one of the two named receiving teams also enters
+    # the global coach-slot race.  The unique slot constraint is the final
+    # guard so two simultaneous handovers can never dispatch one coach to two
+    # stacks.
+    selected = [
+        item for item in run.result['items']
+        if not actions or item['action'] in actions
+    ]
+    has_extra = any(item['action'] == 'extra_briefing' and shortage_of(item) > 0 for item in selected)
+    team_code = None
+    if has_extra:
+        try:
+            team_code = normalize_team_code(body.team_code or body.recipient)
+        except BusinessError:
+            team_code = None
+    if team_code is not None:
+        dispatch_service.claim_dispatch(
+            db,
+            run_id=run_id,
+            team_code=team_code,
+            idempotency_key=body.idempotency_key,
+            training_center=body.target_center,
+            context=body.dispatch_context,
+            actor=actor,
+            release_id=release.id,
+        )
     return release
 
 

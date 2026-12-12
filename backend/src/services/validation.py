@@ -1,6 +1,7 @@
 import math
 
 from src.domain.spec import FIELDS, REQUIRED_GROUPS, SETTINGS
+from src.domain.units import normalize_count_units, prepare_unit_fields
 from src.services.errors import BusinessError
 
 
@@ -28,7 +29,7 @@ def checked_values(key, values):
             cleaned[field] = int(value)
         else:
             cleaned[field] = 0.0 if value == 0 else float(value)
-    return cleaned
+    return normalize_count_units(cleaned, key)
 
 
 def checked_rows(rows):
@@ -40,7 +41,8 @@ def checked_rows(rows):
         if row.group not in REQUIRED_GROUPS:
             raise BusinessError(f'{row.key} 的分组未定义')
         seen.add(row.key)
-        cleaned.append({'key': row.key, 'group': row.group, 'values': checked_values(row.key, row.values)})
+        values = prepare_unit_fields(row.values)
+        cleaned.append({'key': row.key, 'group': row.group, 'values': checked_values(row.key, values)})
     return sorted(cleaned, key=lambda row: row['key'])
 
 

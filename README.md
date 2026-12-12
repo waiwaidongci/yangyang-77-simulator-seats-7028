@@ -26,6 +26,8 @@ docker compose exec -T backend python -m scripts.seed_demo
 | analyst | analyst@demo.local | Analyst-2026! | 查看导入版本和结果，创建数据版本与计算 |
 | supervisor | supervisor@demo.local | Supervisor-2026! | 查看计算、复核、交接及审计 |
 | viewer | viewer@demo.local | Viewer-2026! | 查看复核通过的结果，下载交接清单 |
+| team-a | team-a@demo.local | Team-A-2026! | 甲接班组，领取周一机动教练派班 |
+| team-b | team-b@demo.local | Team-B-2026! | 乙接班组，领取周一机动教练派班 |
 
 ## API 工作流
 
@@ -34,6 +36,9 @@ docker compose exec -T backend python -m scripts.seed_demo
 3. `POST /api/runs` 发送 `{"dataset_id":1,"settings":{}}`，轮询 `GET /api/runs/{id}`。结果包括 `metrics` 与含 `key`、`action` 的 `items`。直接结果下载为 `GET /api/runs/{id}/results.csv`。
 4. 以主管账号登录，`PUT /api/runs/{id}/review` 发送 `{"decision":"approved","note":"已核对留出样本与现场口径"}`。可用 `returned` 打回复核，重跑后再审。
 5. `PUT /api/runs/{id}/release` 发送 `{"recipient":"下一班执行组","actions":[]}`。空动作列表表示交接全部，也可以填入结果中的动作代码。在 `GET /api/runs/{id}/release.csv` 下载交接清单，`GET /api/audit` 查询审计。
+6. 八个调度席使用同一数据版本和设置时，可分别 `POST /api/runs`，也可一次调用 `POST /api/runs/batch` 提交 `{"dataset_id":1,"settings":{},"count":8}`。八张单各自持久化；相同输入的后续计算复用已验证结果，Worker 仍逐单落库，本地 2380 天×两栈场景的八单从并发发起到全部可读约 110–140ms。
+7. 主管复核两张预测单后，甲、乙接班组可用各自账号并发调用 `POST /api/dispatch/claims`。请求体包含 `run_id`、`team_code`（A/B，团队账号可省略）、`idempotency_key` 和可选 `context`；也可用 `Idempotency-Key` 请求头。同一 `(team_code, idempotency_key)` 重试返回原派班单；`dispatch_orders.slot_key` 对 `coach_id:day` 建唯一约束，因此同一天一名机动教练只能有一张有效派往单一栈的派班单。竞争失败返回 409，并在 `existing_order` 中给出胜组、单号和目的栈。可用 `GET /api/dispatch/orders?day=2026-12-14`、`GET /api/dispatch/orders/{order_no}` 或 `GET /api/dispatch/claims/{key}?team_code=A` 查明原单归属。
+8. `GET /api/runs/{id}/coach-handoff.csv` 生成加开交接单；`GET /api/runs/{id}/weekly-plan?canonical=true` 返回本周教练分配理由。主管通过既有 `PUT /api/runs/{id}/release` 向 `甲接班组`/`乙接班组` 发布 `actions:["extra_briefing"]` 时，也会进入同一派班竞争和幂等流程；`release.csv` 会附带派班单号、领班组和目的栈。
 
 本地开发可在 `backend/` 创建虚拟环境、安装 `requirements.txt`，设置指向已有数据库和 Redis 的 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`，分别运行 `uvicorn src.main:app --reload` 和 `python -m src.worker`。初次启动由 ORM 建表。业务算法与种子在 `src/domain/`，权限与计算状态枚举在 `src/constants/enums.py`，请求验证在 `src/schemas/` 和 `src/services/validation.py`。路由按数据版本、计算、复核及交接分组。
 

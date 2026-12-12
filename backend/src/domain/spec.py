@@ -7,6 +7,11 @@ FIELDS = {
     "training_center": "text",
     "scheduled_seats": "count",
     "actual_requests": "?count",
+    "request_unit": "?text",
+    "seat_unit": "?text",
+    "group_size": "?count",
+    "request_group_size": "?count",
+    "seat_group_size": "?count",
 }
 SETTINGS = {
     "level_weight": (0.45, 0.05, 0.95),

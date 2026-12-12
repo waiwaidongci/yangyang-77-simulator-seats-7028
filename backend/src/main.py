@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -11,7 +12,7 @@ from src.domain.spec import TITLE
 from src.middlewares.headers import response_headers
 from src.middlewares.trace import trace_request
 from src.models.base import Base, engine
-from src.routes import datasets, project, releases, reviews, runs, session
+from src.routes import datasets, dispatch, project, releases, reviews, runs, session
 from src.services.errors import BusinessError
 
 logger = logging.getLogger('uvicorn.error')
@@ -33,13 +34,16 @@ app = FastAPI(title=TITLE, lifespan=lifespan, openapi_url='/api/openapi.json',
 app.middleware('http')(trace_request)
 app.middleware('http')(response_headers)
 
-for route in (project, session, datasets, runs, reviews, releases):
+for route in (project, session, datasets, runs, reviews, releases, dispatch):
     app.include_router(route.router)
 
 
 @app.exception_handler(BusinessError)
 async def business_error(_request: Request, error: BusinessError):
-    return JSONResponse({'detail': str(error)}, status_code=error.status)
+    payload = {'detail': str(error)}
+    if error.details:
+        payload.update(error.details)
+    return JSONResponse(jsonable_encoder(payload), status_code=error.status)
 
 
 @app.exception_handler(RequestValidationError)

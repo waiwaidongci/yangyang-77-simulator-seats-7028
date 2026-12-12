@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from src.constants.enums import Role
 from src.controllers.views import snapshot
 from src.models.base import Session
-from src.schemas.requests import RunInput
+from src.schemas.requests import BatchRunInput, RunInput
 from src.services import runs
 from src.services.auth import current_user, roles
 from src.services.broker import wake_worker
@@ -23,6 +23,21 @@ def start(body: RunInput, user=Depends(roles(Role.ANALYST))):
         response = snapshot(runs.queue(db, body, user['sub']), None)
     wake_worker()
     return response
+
+
+@router.post('/batch', status_code=202)
+def start_batch(body: BatchRunInput, user=Depends(roles(Role.ANALYST))):
+    responses = []
+    with Session.begin() as db:
+        for _ in range(body.count):
+            run = runs.queue(
+                db,
+                RunInput(dataset_id=body.dataset_id, settings=body.settings),
+                user['sub'],
+            )
+            responses.append(snapshot(run, None))
+    wake_worker()
+    return {'count': len(responses), 'runs': responses}
 
 
 @router.get('/{run_id}')

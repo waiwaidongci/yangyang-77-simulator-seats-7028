@@ -15,6 +15,13 @@ ACCOUNTS = {
     'viewer@demo.local': (Role.VIEWER, 'Viewer-2026!'),
     'analyst@demo.local': (Role.ANALYST, 'Analyst-2026!'),
     'supervisor@demo.local': (Role.SUPERVISOR, 'Supervisor-2026!'),
+    'team-a@demo.local': (Role.TEAM, 'Team-A-2026!'),
+    'team-b@demo.local': (Role.TEAM, 'Team-B-2026!'),
+}
+
+TEAM_EMAILS = {
+    'team-a@demo.local': 'A',
+    'team-b@demo.local': 'B',
 }
 BEARER = HTTPBearer(auto_error=False)
 

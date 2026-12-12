@@ -8,6 +8,7 @@
 | runs | 数据版本和计算参数、队列状态、结果或错误 |
 | reviews | 每个计算单一条签审，含签审人、意见和结论 |
 | releases | 每个计算单一份交接，含收件组和筛选动作 |
+| dispatch_orders | 机动教练按 `coach_id+day` 唯一的派班单、目的栈、领取班组和幂等键 |
 | audit | 计算及业务变更的追溯记录 |
 
 数据库使用命名卷。保存数据时用 docker compose down 停止系统，恢复运行会复用命名卷。只有确定要清空本地数据时才使用 docker compose down -v。
